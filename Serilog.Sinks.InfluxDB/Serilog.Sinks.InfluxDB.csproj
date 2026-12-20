@@ -18,8 +18,13 @@
     <RootNamespace>Serilog</RootNamespace>
     <EnableNETAnalyzers>true</EnableNETAnalyzers>
     <AnalysisMode>All</AnalysisMode>
-    <Version>2.3.6</Version>
+    <Version>2.4.0</Version>
     <PackageReleaseNotes>
+      2.4.0 (only for InfluxDB v2.XX):
+      - Update InfluxDB.Client to 5.1.0. This is a major version of the client: applications that also use InfluxDB.Client directly get 5.x too.
+      - Update Serilog to 4.4.2 and System.Text.Json to 11.0.1. The System.Text.Json update replaces version 10.0.0, which InfluxDB.Client would otherwise bring in with two high severity advisories (GHSA-jhxf-6qff-p2jg, GHSA-mr7c-36pq-2g89).
+      - Fix: a blank Token or AllAccessToken, such as an empty value in appsettings.json, now falls back to the other token instead of failing with "Expecting a non-empty string for token".
+      - Tested against InfluxDB 2.10.3. The package still targets netstandard2.0.
       2.3.6 (only for InfluxDB v2.XX):
       - Update nuget dependencies including InfluxDB.Client which use InfluxDBClient constructor instead of InfluxDBClientFactory
       - Update test projects to dotnet 9 sdk and add global.json to fix sdk
