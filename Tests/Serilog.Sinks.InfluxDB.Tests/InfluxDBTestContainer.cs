@@ -1,10 +1,8 @@
-﻿using DotNet.Testcontainers.Builders;
-using DotNet.Testcontainers.Containers;
+﻿using DotNet.Testcontainers.Containers;
 using InfluxDB.Client;
 using InfluxDB.Client.Api.Domain;
 using JetBrains.Annotations;
 using Serilog.Sinks.InfluxDB;
-using System.Diagnostics;
 
 /// <summary>
 /// Runs InfluxDB in a container. One instance is shared by all tests, see Assembly.cs.
@@ -12,12 +10,9 @@ using System.Diagnostics;
 [PublicAPI]
 public class InfluxDBTestContainer : IAsyncLifetime
 {
-    // Pinned: the sink only supports InfluxDB 2.x, and "latest" may move to another major version.
-    private const string InfluxDBImage = "influxdb:2.10.3";
-
-    public const string Username = "User";
-    public const string Password = "Password";
-    public const string AdminToken = "my-super-secret-admin-token";
+    public const string Username = InfluxDBServer.Username;
+    public const string Password = InfluxDBServer.Password;
+    public const string AdminToken = InfluxDBServer.AdminToken;
 
     public IContainer TestContainer { get; private set; } = null!;
     public InfluxDBClient InfluxDBClient { get; private set; } = null!;
@@ -90,25 +85,7 @@ public class InfluxDBTestContainer : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        var environment = new Dictionary<string, string>
-        {
-            { "DOCKER_INFLUXDB_INIT_MODE", "setup" },
-            { "DOCKER_INFLUXDB_INIT_USERNAME" , Username },
-            { "DOCKER_INFLUXDB_INIT_PASSWORD", Password},
-            { "DOCKER_INFLUXDB_INIT_ORG", "Org" },
-            { "DOCKER_INFLUXDB_INIT_BUCKET", "Bucket" },
-            { "DOCKER_INFLUXDB_INIT_ADMIN_TOKEN", AdminToken }
-        };
-
-        TestContainer = new ContainerBuilder(InfluxDBImage)
-            .WithName(Guid.NewGuid().ToString())
-            .WithPortBinding(8086, true)
-            // .WithPortBinding(49227, 8086)
-            .WithEnvironment(environment)
-            .Build();
-
-        await TestContainer.StartAsync();
-        await TestContainer.ExecAsync(new[] { "influx" });
+        TestContainer = await InfluxDBServer.StartAsync();
 
         Port = TestContainer.GetMappedPublicPort(8086);
 
@@ -116,41 +93,25 @@ public class InfluxDBTestContainer : IAsyncLifetime
 
         var optionsBuilder = InfluxDBClientOptions.Builder.CreateNew()
             .Url(address)
-            .Org("Org")
+            .Org(InfluxDBServer.Organization)
             .AuthenticateToken(AdminToken);
 
         InfluxDBClient = new InfluxDBClient(optionsBuilder.Build());
 
-        await WaitForServiceRunning(InfluxDBClient);
-
         var bucketsApi = InfluxDBClient.GetBucketsApi();
 
-        DefaultBucket = await bucketsApi.FindBucketByNameAsync("Bucket");
+        DefaultBucket = await bucketsApi.FindBucketByNameAsync(InfluxDBServer.Bucket);
 
         Assert.NotNull(DefaultBucket);
     }
 
-    private static async Task WaitForServiceRunning(InfluxDBClient client)
-    {
-        // Starting takes a few seconds on a fast machine, but more than 10 on a slow one.
-        var stopwatch = Stopwatch.StartNew();
-
-        while (stopwatch.Elapsed < TimeSpan.FromMinutes(2))
-        {
-            if (await client.PingAsync())
-                return;
-
-            await Task.Delay(100);
-        }
-
-        Assert.Fail("Timeout waiting for service to respond.");
-    }
-
     public async ValueTask DisposeAsync()
     {
-        InfluxDBClient.Dispose();
+        // Both are null when the container did not start.
+        InfluxDBClient?.Dispose();
 
-        await TestContainer.DisposeAsync();
+        if (TestContainer is not null)
+            await TestContainer.DisposeAsync();
 
         GC.SuppressFinalize(this);
     }
