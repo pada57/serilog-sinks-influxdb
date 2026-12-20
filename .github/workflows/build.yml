@@ -24,8 +24,11 @@ jobs:
       - name: Test
         run: dotnet test --configuration Release --no-build
 
+      - name: Pack
+        run: dotnet pack Serilog.Sinks.InfluxDB --configuration Release --no-build --output artifacts
+
       - name: Upload package
         uses: actions/upload-artifact@v7
         with:
           name: Package
-          path: "**/*.nupkg"
+          path: artifacts/*.nupkg
