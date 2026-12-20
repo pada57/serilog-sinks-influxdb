@@ -4,12 +4,12 @@
     Field: facility_code,
     Value: 16,
     Tags: {
-      _field: facility_code,
-      _measurement: syslog,
       hostname: HOSTNAME,
       level: Warning,
       severity: warning,
-      SourceContext: Debug
+      SourceContext: Debug,
+      _field: facility_code,
+      _measurement: syslog
     }
   },
   {
@@ -18,12 +18,12 @@
     Field: message,
     Value: Some warning "Some parameter",
     Tags: {
-      _field: message,
-      _measurement: syslog,
       hostname: HOSTNAME,
       level: Warning,
       severity: warning,
-      SourceContext: Debug
+      SourceContext: Debug,
+      _field: message,
+      _measurement: syslog
     }
   },
   {
@@ -32,12 +32,12 @@
     Field: procid,
     Value: PROCID,
     Tags: {
-      _field: procid,
-      _measurement: syslog,
       hostname: HOSTNAME,
       level: Warning,
       severity: warning,
-      SourceContext: Debug
+      SourceContext: Debug,
+      _field: procid,
+      _measurement: syslog
     }
   },
   {
@@ -46,12 +46,12 @@
     Field: severity_code,
     Value: warning,
     Tags: {
-      _field: severity_code,
-      _measurement: syslog,
       hostname: HOSTNAME,
       level: Warning,
       severity: warning,
-      SourceContext: Debug
+      SourceContext: Debug,
+      _field: severity_code,
+      _measurement: syslog
     }
   },
   {
@@ -60,12 +60,12 @@
     Field: timestamp,
     Value: TIMESTAMP,
     Tags: {
-      _field: timestamp,
-      _measurement: syslog,
       hostname: HOSTNAME,
       level: Warning,
       severity: warning,
-      SourceContext: Debug
+      SourceContext: Debug,
+      _field: timestamp,
+      _measurement: syslog
     }
   },
   {
@@ -74,12 +74,12 @@
     Field: version,
     Value: 1,
     Tags: {
-      _field: version,
-      _measurement: syslog,
       hostname: HOSTNAME,
       level: Warning,
       severity: warning,
-      SourceContext: Debug
+      SourceContext: Debug,
+      _field: version,
+      _measurement: syslog
     }
   }
 ]

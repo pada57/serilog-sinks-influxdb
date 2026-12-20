@@ -7,8 +7,12 @@ namespace Serilog.Sinks.InfluxDB.Tests;
 
 public static class InfluxDBSinkTests
 {
-    public class GivenBucketDoesNotExists : InfluxDBTestContainer
+    public class GivenBucketDoesNotExists : InfluxDBTestBase
     {
+        private readonly string _newBucketName = $"new-bucket-{Guid.NewGuid():N}";
+
+        public GivenBucketDoesNotExists(InfluxDBTestContainer influx) : base(influx) { }
+
         [Fact]
         public async Task ShouldCreateBucketIfCreateFlagIsSet()
         {
@@ -18,7 +22,7 @@ public static class InfluxDBSinkTests
                 ConnectionInfo = new InfluxDBConnectionInfo
                 {
                     Uri = new Uri($"http://127.0.0.1:{Port}"),
-                    BucketName = "logs",
+                    BucketName = _newBucketName,
                     OrganizationId = DefaultBucket.OrgID,
                     CreateBucketIfNotExists = true,
                     AllAccessToken = AdminToken,
@@ -37,7 +41,7 @@ public static class InfluxDBSinkTests
 
             var bucketsApi = InfluxDBClient.GetBucketsApi();
 
-            var bucket = await bucketsApi.FindBucketByNameAsync("logs");
+            var bucket = await bucketsApi.FindBucketByNameAsync(_newBucketName, TestContext.Current.CancellationToken);
 
             Assert.NotNull(bucket);
         }
@@ -51,7 +55,7 @@ public static class InfluxDBSinkTests
                 ConnectionInfo = new InfluxDBConnectionInfo
                 {
                     Uri = new Uri($"http://127.0.0.1:{Port}"),
-                    BucketName = "logs",
+                    BucketName = _newBucketName,
                     OrganizationId = DefaultBucket.OrgID,
                     CreateBucketIfNotExists = false,
                     AllAccessToken = AdminToken,
@@ -70,8 +74,10 @@ public static class InfluxDBSinkTests
         }
     }
 
-    public class GivenSpecificConfigurations : InfluxDBTestContainer
+    public class GivenSpecificConfigurations : InfluxDBTestBase
     {
+        public GivenSpecificConfigurations(InfluxDBTestContainer influx) : base(influx) { }
+
         [Fact]
         public async Task ApplicationAndFacilityAreLoggedIfOnlyApplicationIsConfigured()
         {
@@ -510,8 +516,10 @@ public static class InfluxDBSinkTests
         }
     }
 
-    public class GivenVariousInputData : InfluxDBTestContainer
+    public class GivenVariousInputData : InfluxDBTestBase
     {
+        public GivenVariousInputData(InfluxDBTestContainer influx) : base(influx) { }
+
         [Fact]
         public async Task OnlyNeededCharactersAreEscaped()
         {
