@@ -190,7 +190,7 @@ internal class InfluxDBSink : IBatchedLogEventSink, IDisposable
 
         if (_authMethod == AuthMethods.Token)
         {
-            builder.AuthenticateToken((_connectionInfo.Token ?? _connectionInfo.AllAccessToken).ToCharArray());
+            builder.AuthenticateToken(FirstNotBlank(_connectionInfo.Token, _connectionInfo.AllAccessToken).ToCharArray());
         }
         else
         {
@@ -234,7 +234,7 @@ internal class InfluxDBSink : IBatchedLogEventSink, IDisposable
             .Org(_connectionInfo.OrganizationId);
 
         if (_authMethod == AuthMethods.Token)
-            builder.AuthenticateToken((_connectionInfo.AllAccessToken ?? _connectionInfo.Token).ToCharArray());
+            builder.AuthenticateToken(FirstNotBlank(_connectionInfo.AllAccessToken, _connectionInfo.Token).ToCharArray());
         else
             builder.Authenticate(_connectionInfo.Username, _connectionInfo.Password.ToCharArray());
 #nullable restore
@@ -309,6 +309,12 @@ internal class InfluxDBSink : IBatchedLogEventSink, IDisposable
 
         return bucket;
     }
+
+    /// <summary>
+    /// Settings files often contain empty values, so a blank token counts as missing.
+    /// </summary>
+    private static string? FirstNotBlank(string? preferred, string? fallback) =>
+        string.IsNullOrWhiteSpace(preferred) ? fallback : preferred;
 
     private enum AuthMethods
     {
