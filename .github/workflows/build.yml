@@ -11,12 +11,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v3
+        uses: actions/checkout@v7
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v3
+        uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 9.0.x
+          dotnet-version: 11.0.x
 
       - name: Build
         run: dotnet build --configuration Release
@@ -24,8 +24,11 @@ jobs:
       - name: Test
         run: dotnet test --configuration Release --no-build
 
+      - name: Pack
+        run: dotnet pack Serilog.Sinks.InfluxDB --configuration Release --no-build --output artifacts
+
       - name: Upload package
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@v7
         with:
           name: Package
-          path: "**/*.nupkg"
+          path: artifacts/*.nupkg

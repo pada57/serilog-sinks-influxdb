@@ -3,6 +3,9 @@
 ###############################################################################
 * text=auto
 
+# Verify only accepts LF in snapshots
+*.verified.txt text eol=lf
+
 ###############################################################################
 # Set default behavior for command prompt diff.
 #

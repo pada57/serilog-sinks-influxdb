@@ -1,5 +1,7 @@
 ﻿using BenchmarkDotNet.Attributes;
 using BenchmarkDotNet.Running;
+using DotNet.Testcontainers.Containers;
+using InfluxDB.Client;
 using Serilog.Sinks.InfluxDB;
 using Serilog.Sinks.PeriodicBatching;
 
@@ -9,7 +11,7 @@ public class SerilogInfluxDBBenchmarks
 {
     private ILogger Log { get; set; } = default!;
 
-    private IAsyncLifetime? _testContainer;
+    private IContainer? _container;
 
     [Params(100)]
     public int N;
@@ -17,11 +19,12 @@ public class SerilogInfluxDBBenchmarks
     [GlobalSetup]
     public async Task Setup()
     {
-        var testContainer = new InfluxDBTestContainer();
+        _container = await InfluxDBServer.StartAsync();
 
-        _testContainer = testContainer;
+        var uri = InfluxDBServer.GetUri(_container);
 
-        await _testContainer.InitializeAsync();
+        using var client = new InfluxDBClient(uri.ToString(), InfluxDBServer.AdminToken);
+        var organization = (await client.GetOrganizationsApi().FindOrganizationsAsync(org: InfluxDBServer.Organization)).Single();
 
         var loggerConfig = new LoggerConfiguration()
             .MinimumLevel.Information()
@@ -31,11 +34,11 @@ public class SerilogInfluxDBBenchmarks
                 InstanceName = "benchmarkInstance",
                 ConnectionInfo = new InfluxDBConnectionInfo()
                 {
-                    Uri = new Uri($"http://127.0.0.1:{testContainer.Port}"),
+                    Uri = uri,
                     BucketName = "logs",
-                    OrganizationId = testContainer.DefaultBucket.OrgID,
+                    OrganizationId = organization.Id,
                     CreateBucketIfNotExists = true,
-                    AllAccessToken = InfluxDBTestContainer.AdminToken,
+                    AllAccessToken = InfluxDBServer.AdminToken,
                 },
                 BatchOptions = new PeriodicBatchingSinkOptions()
                 {
@@ -48,10 +51,10 @@ public class SerilogInfluxDBBenchmarks
     [GlobalCleanup]
     public async Task Cleanup()
     {
-        var testContainer = _testContainer;
-        if (testContainer != null)
+        // The logger is not disposed: that would wait until millions of queued events are written.
+        if (_container != null)
         {
-            await testContainer.DisposeAsync();
+            await _container.DisposeAsync();
         }
     }
 
@@ -63,6 +66,6 @@ static class Program
 {
     static void Main(string[] args)
     {
-        var summary = BenchmarkRunner.Run<SerilogInfluxDBBenchmarks>();
+        BenchmarkRunner.Run<SerilogInfluxDBBenchmarks>(args: args);
     }
 }

@@ -1,23 +1,19 @@
 ﻿using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 using Serilog.Debugging;
 using Serilog.Events;
 using Serilog.Sinks.InfluxDB.Console.Console.FluentConfig;
 using Serilog.Sinks.PeriodicBatching;
 using System.CommandLine;
-using System.CommandLine.Builder;
-using System.CommandLine.Hosting;
-using System.CommandLine.Invocation;
-using System.CommandLine.NamingConventionBinder;
-using System.CommandLine.Parsing;
 using System.Diagnostics;
 
 namespace Serilog.Sinks.InfluxDB.Console.FluentConfig;
 
 class Program
 {
-    static async Task Main(string[] args)
+    static async Task<int> Main(string[] args)
     {
         Log.Logger = new LoggerConfiguration()
            .MinimumLevel.Information()
@@ -35,59 +31,50 @@ class Program
 
         Log.Information("Started sample Fluent Config :)");
 
-        await BuildCommandLine()
-        .UseHost(_ => Host.CreateDefaultBuilder(),
-        host =>
+        var numberOption = new Option<int?>("--number", "-n")
         {
-            SelfLog.Enable(System.Console.Out);
-            host.UseSerilog((hostingContext, loggerConfiguration) =>
-            {
-                // could be configured here, but prefer earlier configuration
-            })
-            .ConfigureAppConfiguration((hostingContext, config) =>
-            {
-                // The next 2 lines commented out as they are added by default in the correct order
-                // for more control first call config.Sources.Clear();
-                //config.AddJsonFile("appsettings.json", optional: true);
-                //config.AddEnvironmentVariables();
-                config.AddUserSecrets<Program>();
-                var configuration = config.Build();
+            Description = "Number of log entries to create"
+        };
 
-                if (args is null)
-                {
-                    //add some defaults from config
-                    var number = configuration.GetSection("Sample").GetValue<int>("number");
-                    args = Array.Empty<string>();
-                    args = args.Append($"-n {number}").ToArray();
-                }
+        var root = new RootCommand("$ TestConsole.exe --number 10") { numberOption };
 
-                config.AddCommandLine(args);
-            })
+        root.SetAction(async (parseResult, cancellationToken) =>
+        {
+            using var host = CreateHost();
+
+            await host.StartAsync(cancellationToken);
+
+            // The command line wins over the "Sample" configuration section.
+            var options = host.Services.GetRequiredService<IOptions<SampleOptions>>().Value;
+            options.Number = parseResult.GetValue(numberOption) ?? options.Number;
+
+            Run(options);
+
+            await host.StopAsync(cancellationToken);
+        });
+
+        return await root.Parse(args).InvokeAsync();
+    }
+
+    private static IHost CreateHost()
+    {
+        SelfLog.Enable(System.Console.Out);
+
+        return Host.CreateDefaultBuilder()
+            // could be configured here, but prefer earlier configuration
+            .UseSerilog()
+            // appsettings.json and environment variables are added by default in the correct order
+            // for more control first call config.Sources.Clear();
+            .ConfigureAppConfiguration((_, config) => config.AddUserSecrets<Program>())
             .ConfigureServices((hostContext, services) =>
             {
                 services.AddOptions<SampleOptions>()
-             .Bind(hostContext.Configuration.GetSection(SampleOptions.Sample));
-
-            });
-        })
-        .UseDefaults()
-        .Build()
-        .InvokeAsync(args);
+                    .Bind(hostContext.Configuration.GetSection(SampleOptions.Sample));
+            })
+            .Build();
     }
 
-    private static CommandLineBuilder BuildCommandLine()
-    {
-        var root = new RootCommand(@"$ TestConsole.exe --number 10"){
-            new Option<int>(aliases: new string[] { "--number", "-n" }){
-                Description = "Number of log entries to create",
-                IsRequired = false
-            },
-        };
-        root.Handler = CommandHandler.Create<SampleOptions, IHost>(Run);
-        return new CommandLineBuilder(root);
-    }
-
-    private static void Run(SampleOptions options, IHost host)
+    private static void Run(SampleOptions options)
     {
         var sw = Stopwatch.StartNew();
 

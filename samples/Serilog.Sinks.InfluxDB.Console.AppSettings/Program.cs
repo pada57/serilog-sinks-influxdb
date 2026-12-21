@@ -1,13 +1,9 @@
 ﻿using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 using Serilog.Debugging;
 using System.CommandLine;
-using System.CommandLine.Builder;
-using System.CommandLine.Hosting;
-using System.CommandLine.Invocation;
-using System.CommandLine.NamingConventionBinder;
-using System.CommandLine.Parsing;
 using System.Diagnostics;
 
 namespace Serilog.Sinks.InfluxDB.Console.AppSettings;
@@ -23,69 +19,57 @@ class Program
         .Build();
 
 
-    static async Task Main(string[] args)
+    static async Task<int> Main(string[] args)
     {
-        await BuildCommandLine()
-        .UseHost(_ => Host.CreateDefaultBuilder(),
-        host =>
+        var numberOption = new Option<int?>("--number", "-n")
         {
-            SelfLog.Enable(System.Console.Out);
-            host.UseSerilog((hostingContext, loggerConfiguration) =>
+            Description = "Number of log entries to create"
+        };
+
+        var root = new RootCommand("$ TestConsole.exe --number 10") { numberOption };
+
+        root.SetAction(async (parseResult, cancellationToken) =>
+        {
+            using var host = CreateHost();
+
+            await host.StartAsync(cancellationToken);
+
+            // The command line wins over the "Sample" configuration section.
+            var options = host.Services.GetRequiredService<IOptions<SampleOptions>>().Value;
+            options.Number = parseResult.GetValue(numberOption) ?? options.Number;
+
+            Run(options);
+
+            await host.StopAsync(cancellationToken);
+        });
+
+        return await root.Parse(args).InvokeAsync();
+    }
+
+    private static IHost CreateHost()
+    {
+        SelfLog.Enable(System.Console.Out);
+
+        return Host.CreateDefaultBuilder()
+            .UseSerilog((hostingContext, loggerConfiguration) =>
             {
                 loggerConfiguration.ReadFrom.Configuration(hostingContext.Configuration)
-                 .Enrich.WithReleaseNumber();
+                    .Enrich.WithReleaseNumber();
             })
-            .ConfigureAppConfiguration((hostingContext, config) =>
+            .ConfigureAppConfiguration((_, config) =>
             {
                 config.Sources.Clear();
                 config.AddConfiguration(Configuration);
-                var configuration = config.Build();
-
-                if (args is not null)
-                {
-                    config.AddCommandLine(args);
-                }
-
-                if (args is null)
-                {
-                    //add some defaults from config
-                    var number = configuration.GetSection("Sample").GetValue<int>("number");
-                    args = Array.Empty<string>();
-                    args = args.Append($"-n {number}").ToArray();
-                }
-
-                configuration = config.Build();
             })
-                .ConfigureServices((hostContext, services) =>
-                {
-                    services.AddOptions<SampleOptions>()
-                 .Bind(hostContext.Configuration.GetSection(SampleOptions.Sample));
-
-                })
-                .ConfigureLogging((hostContext, logging) =>
-                {
-                    // nothing to do here as UseSerilog configures everything
-                }
-                );
-        })
-            .UseDefaults()
-            .Build()
-            .InvokeAsync(args);
+            .ConfigureServices((hostContext, services) =>
+            {
+                services.AddOptions<SampleOptions>()
+                    .Bind(hostContext.Configuration.GetSection(SampleOptions.Sample));
+            })
+            .Build();
     }
 
-    private static CommandLineBuilder BuildCommandLine()
-    {
-        var root = new RootCommand(@"$ TestConsole.exe --number 10"){
-            new Option<int>(aliases: new string[] { "--number", "-n" }){
-                Description = "Number of log entries to create",
-                IsRequired = false
-            },
-        };
-        root.Handler = CommandHandler.Create<SampleOptions, IHost>(Run);
-        return new CommandLineBuilder(root);
-    }
-
-    private static void Run(SampleOptions options, IHost host)
+    private static void Run(SampleOptions options)
     {
         var sw = Stopwatch.StartNew();
 

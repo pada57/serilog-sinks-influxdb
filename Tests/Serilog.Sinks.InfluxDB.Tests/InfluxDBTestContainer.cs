@@ -1,14 +1,18 @@
-﻿using DotNet.Testcontainers.Builders;
-using DotNet.Testcontainers.Containers;
+﻿using DotNet.Testcontainers.Containers;
 using InfluxDB.Client;
 using InfluxDB.Client.Api.Domain;
 using JetBrains.Annotations;
 using Serilog.Sinks.InfluxDB;
 
+/// <summary>
+/// Runs InfluxDB in a container. One instance is shared by all tests, see Assembly.cs.
+/// </summary>
 [PublicAPI]
-public class InfluxDBTestContainer : IAsyncLifetime, IAsyncDisposable
+public class InfluxDBTestContainer : IAsyncLifetime
 {
-    public const string AdminToken = "my-super-secret-admin-token";
+    public const string Username = InfluxDBServer.Username;
+    public const string Password = InfluxDBServer.Password;
+    public const string AdminToken = InfluxDBServer.AdminToken;
 
     public IContainer TestContainer { get; private set; } = null!;
     public InfluxDBClient InfluxDBClient { get; private set; } = null!;
@@ -20,9 +24,9 @@ public class InfluxDBTestContainer : IAsyncLifetime, IAsyncDisposable
         Environment.SetEnvironmentVariable("TESTCONTAINERS_RYUK_DISABLED", "true");
     }
 
-    public async Task<ICollection<QueryResult>> GetAllRowsAsync(string measurementName = "syslog")
+    public async Task<ICollection<QueryResult>> GetAllRowsAsync(string measurementName = "syslog", string? bucketName = null)
     {
-        var rows = await GetAllRowsRawAsync(measurementName: measurementName);
+        var rows = await GetAllRowsRawAsync(bucketName, measurementName);
 
         // replace volatile values with constants to simplify testing.
         foreach (var row in rows)
@@ -79,28 +83,9 @@ public class InfluxDBTestContainer : IAsyncLifetime, IAsyncDisposable
         return result;
     }
 
-    async Task IAsyncLifetime.InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
-        var environment = new Dictionary<string, string>
-        {
-            { "DOCKER_INFLUXDB_INIT_MODE", "setup" },
-            { "DOCKER_INFLUXDB_INIT_USERNAME" , "User" },
-            { "DOCKER_INFLUXDB_INIT_PASSWORD", "Password"},
-            { "DOCKER_INFLUXDB_INIT_ORG", "Org" },
-            { "DOCKER_INFLUXDB_INIT_BUCKET", "Bucket" },
-            { "DOCKER_INFLUXDB_INIT_ADMIN_TOKEN", AdminToken }
-        };
-
-        TestContainer = new ContainerBuilder()
-            .WithName(Guid.NewGuid().ToString())
-            .WithPortBinding(8086, true)
-            // .WithPortBinding(49227, 8086)
-            .WithEnvironment(environment)
-            .WithImage("influxdb:latest")
-            .Build();
-
-        await TestContainer.StartAsync();
-        await TestContainer.ExecAsync(new[] { "influx" });
+        TestContainer = await InfluxDBServer.StartAsync();
 
         Port = TestContainer.GetMappedPublicPort(8086);
 
@@ -108,43 +93,25 @@ public class InfluxDBTestContainer : IAsyncLifetime, IAsyncDisposable
 
         var optionsBuilder = InfluxDBClientOptions.Builder.CreateNew()
             .Url(address)
-            .Org("Org")
+            .Org(InfluxDBServer.Organization)
             .AuthenticateToken(AdminToken);
 
         InfluxDBClient = new InfluxDBClient(optionsBuilder.Build());
 
-        await WaitForServiceRunning(InfluxDBClient);
-
         var bucketsApi = InfluxDBClient.GetBucketsApi();
 
-        DefaultBucket = await bucketsApi.FindBucketByNameAsync("Bucket");
+        DefaultBucket = await bucketsApi.FindBucketByNameAsync(InfluxDBServer.Bucket);
 
         Assert.NotNull(DefaultBucket);
     }
 
-    async Task IAsyncLifetime.DisposeAsync()
-    {
-        await DisposeAsync();
-    }
-
-    private static async Task WaitForServiceRunning(InfluxDBClient client)
-    {
-        for (var i = 0; i < 100; i++)
-        {
-            if (await client.PingAsync())
-                return;
-
-            await Task.Delay(100);
-        }
-
-        Assert.Fail("Timeout waiting for service to respond.");
-    }
-
     public async ValueTask DisposeAsync()
     {
-        InfluxDBClient.Dispose();
+        // Both are null when the container did not start.
+        InfluxDBClient?.Dispose();
 
-        await TestContainer.DisposeAsync();
+        if (TestContainer is not null)
+            await TestContainer.DisposeAsync();
 
         GC.SuppressFinalize(this);
     }
